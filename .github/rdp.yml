@@ -1,0 +1,50 @@
+name: Download & Boot Tiny Core Linux
+
+on:
+  workflow_dispatch:
+
+jobs:
+  tinycore-runner:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install QEMU & ISO Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 socat netpbm p7zip-full
+
+      - name: Download CorePlus-current.iso from Archive.org
+        run: |
+          mkdir -p iso
+          curl -fL --retry 3 -o iso/CorePlus-current.iso \
+            "https://archive.org/download/TCL_CorePlusCurrent/CorePlus-current.iso"
+          ls -lh iso/CorePlus-current.iso
+
+      - name: Boot CorePlus in QEMU & Capture Screen
+        run: |
+          qemu-system-x86_64 \
+            -cdrom iso/CorePlus-current.iso \
+            -m 1024 \
+            -vga std \
+            -display none \
+            -monitor unix:/tmp/qemu-monitor,server,nowait &
+          QEMU_PID=$!
+
+          # Tiny Core boots very fast (25 seconds is usually enough for the desktop)
+          sleep 25
+
+          echo "screendump /tmp/tc-boot.ppm" | socat - UNIX-CONNECT:/tmp/qemu-monitor
+          sleep 2
+          pnmtopng /tmp/tc-boot.ppm > tinycore-desktop.png
+
+          kill $QEMU_PID || true
+
+      - name: Upload Boot Screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tinycore-boot-screenshot
+          path: tinycore-desktop.png
